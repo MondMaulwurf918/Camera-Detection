@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Camera Detection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎥 Live Camera Detection</h1>
+            <p>Real-time object detection using YOLO</p>
+        </header>
+
+        <div class="main-content">
+            <!-- Control Panel -->
+            <div class="control-panel">
+                <div class="controls-section">
+                    <h3>📋 Controls</h3>
+                    
+                    <div class="button-group">
+                        <button id="startBtn" class="btn btn-start">
+                            <span class="btn-icon">▶️</span>
+                            <span class="btn-text">Start Detection</span>
+                        </button>
+                        <button id="stopBtn" class="btn btn-stop" disabled>
+                            <span class="btn-icon">⏹️</span>
+                            <span class="btn-text">Stop Detection</span>
+                        </button>
+                    </div>
+
+                    <!-- Model Selection -->
+                    <div class="model-selection">
+                        <label for="modelSelect">🤖 YOLO Model:</label>
+                        <div class="select-container">
+                            <select id="modelSelect" class="model-dropdown">
+                                <option value="">Loading models...</option>
+                            </select>
+                            <button id="refreshModels" class="btn-icon-small" title="Refresh model list">🔄</button>
+                        </div>
+                        <div class="model-info">
+                            <span id="modelSize" class="model-size">Select a model</span>
+                        </div>
+                    </div>
+
+                    <div class="confidence-control">
+                        <label for="confidenceSlider">🎯 Confidence Threshold:</label>
+                        <div class="slider-container">
+                            <input type="range" id="confidenceSlider" min="0" max="100" value="75" step="1">
+                            <span id="confidenceValue">0.75</span>
+                        </div>
+                        <div class="confidence-presets">
+                            <button class="preset-btn" data-value="30">Low (30%)</button>
+                            <button class="preset-btn" data-value="50">Med (50%)</button>
+                            <button class="preset-btn" data-value="75">High (75%)</button>
+                            <button class="preset-btn" data-value="90">Max (90%)</button>
+                        </div>
+                    </div>
+
+                    <div class="status-section">
+                        <h4>📊 Status</h4>
+                        <div id="statusIndicator" class="status-indicator stopped">
+                            <span class="status-dot"></span>
+                            <span id="statusText">Stopped</span>
+                        </div>
+                        <div class="status-grid">
+                            <div class="status-item">
+                                <span class="status-label">Detections:</span>
+                                <span id="countValue" class="status-value">0</span>
+                            </div>
+                            <div class="status-item">
+                                <span class="status-label">FPS:</span>
+                                <span id="fpsValue" class="status-value">0</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detection List -->
+                <div class="detections-section">
+                    <div class="section-header">
+                        <h3>🔍 Live Detections</h3>
+                        <button id="clearDetections" class="btn-clear" title="Clear detection history">🗑️</button>
+                    </div>
+                    <div id="detectionsList" class="detections-list">
+                        <div class="no-detections">
+                            <div class="no-detection-icon">👁️</div>
+                            <p>No detections yet</p>
+                            <small>Start detection to see results</small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- System Info -->
+                <div class="system-section">
+                    <h3>💻 System Info</h3>
+                    <div id="systemInfo" class="system-info">
+                        <div class="info-loading">Loading system information...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Video Feed -->
+            <div class="video-section">
+                <div class="video-header">
+                    <h3>📹 Live Camera Feed</h3>
+                    <div class="video-controls">
+                        <button id="fullscreenBtn" class="btn-icon-small" title="Toggle fullscreen">⛶</button>
+                        <button id="screenshotBtn" class="btn-icon-small" title="Take screenshot">📸</button>
+                    </div>
+                </div>
+                
+                <div class="video-container">
+                    <img id="videoFeed" src="" alt="Camera feed will appear here" class="video-feed">
+                    <div id="videoOverlay" class="video-overlay">
+                        <div class="overlay-content">
+                            <div class="overlay-icon">📷</div>
+                            <h3>Camera Ready</h3>
+                            <p>Click "Start Detection" to begin live object detection</p>
+                            <div class="overlay-features">
+                                <div class="feature">✨ Real-time YOLO detection</div>
+                                <div class="feature">🎯 Adjustable confidence threshold</div>
+                                <div class="feature">📊 Live performance metrics</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Performance Overlay -->
+                    <div id="performanceOverlay" class="performance-overlay hidden">
+                        <div class="perf-item">
+                            <span class="perf-label">FPS:</span>
+                            <span id="liveFPS" class="perf-value">0</span>
+                        </div>
+                        <div class="perf-item">
+                            <span class="perf-label">Objects:</span>
+                            <span id="liveObjects" class="perf-value">0</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="video-info">
+                    <div class="info-grid">
+                        <div class="info-item">
+                            <span class="label">Resolution:</span>
+                            <span class="value">640×480</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">Target FPS:</span>
+                            <span class="value">30</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">Model:</span>
+                            <span id="currentModel" class="value">Loading...</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">Device:</span>
+                            <span id="deviceInfo" class="value">CPU</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Statistics Panel -->
+        <div class="stats-panel">
+            <div class="stat-item">
+                <div class="stat-value" id="totalDetections">0</div>
+                <div class="stat-label">Total Detections</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="avgConfidence">0.00</div>
+                <div class="stat-label">Avg Confidence</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="uniqueClasses">0</div>
+                <div class="stat-label">Unique Classes</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="uptime">00:00</div>
+                <div class="stat-label">Uptime</div>
+            </div>
+        </div>
+
+        <footer>
+            <p>🚀 Powered by YOLO & Flask | 🎯 Confidence Threshold: <span id="footerConfidence">75%</span></p>
+        </footer>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
